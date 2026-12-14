@@ -43,10 +43,10 @@ def tela_mensagem(tela, recursos, mensagem):
     esperar_enter()
 
 
-def aviso(tela, recursos, mensagem):
+def aviso(tela, recursos, mensagem, altura=0.5):
     """Mensagem por cima do labirinto, sem apagar o jogo."""
     texto = recursos.fonte_grande.render(mensagem, True, config.BRANCO)
-    area = texto.get_rect(center=tela.get_rect().center)
+    area = texto.get_rect(center=(tela.get_width() // 2, int(tela.get_height() * altura)))
     pygame.draw.rect(tela, config.PRETO, area.inflate(30, 20))
     tela.blit(texto, area)
     pygame.display.update()

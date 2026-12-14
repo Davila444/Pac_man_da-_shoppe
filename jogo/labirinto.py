@@ -1,4 +1,4 @@
-import random
+from collections import deque
 
 import pygame
 
@@ -105,21 +105,41 @@ class Labirinto:
         dentro = 0 <= linha < len(self.mapa) and 0 <= coluna < len(self.mapa[0])
         return dentro and self.mapa[linha][coluna] != "1"
 
-    def sortear_celulas(self, quantidade, longe_de):
-        """Sorteia células livres, diferentes entre si e longe de um ponto em pixels."""
-        candidatas = [
-            celula
-            for celula in self.celulas_livres
-            if pygame.math.Vector2(self.centro(celula)).distance_to(longe_de)
-            >= config.DISTANCIA_MINIMA_SPAWN
-        ]
-        return random.sample(candidatas, quantidade)
+    def primeiro_passo(self, origem, destino):
+        """Direção inicial do caminho mais curto entre duas células (busca em largura)."""
+        fila = deque([(origem, None)])
+        visitadas = {origem}
+        while fila:
+            celula, primeira = fila.popleft()
+            if celula == destino:
+                return primeira
+            for direcao in DIRECOES:
+                seguinte = self.vizinha(celula, direcao)
+                if self.aberta(celula, direcao) and seguinte not in visitadas:
+                    visitadas.add(seguinte)
+                    fila.append((seguinte, primeira or direcao))
+        return None
+
+    def celulas_do_centro(self, quantidade):
+        """Células livres mais próximas do meio do mapa, onde os fantasmas começam."""
+        coluna, linha = len(self.mapa[0]) // 2, len(self.mapa) // 2 - 1
+        ordenadas = sorted(
+            self.celulas_livres,
+            key=lambda c: abs(c[0] - coluna) + abs(c[1] - linha),
+        )
+        return ordenadas[:quantidade]
 
     def desenhar(self, tela):
-        for inicio, fim in self.contornos:
-            pygame.draw.line(tela, config.AZUL, inicio, fim, config.ESPESSURA_PAREDE)
-            for ponta in (inicio, fim):  # arredonda as quinas
-                pygame.draw.circle(tela, config.AZUL, ponta, config.ESPESSURA_PAREDE // 2)
+        espessura = config.ESPESSURA_PAREDE
+        for (x1, y1), (x2, y2) in self.contornos:
+            # Um retângulo centrado na borda: as quinas se encaixam sem sobras
+            faixa = (
+                x1 - espessura // 2,
+                y1 - espessura // 2,
+                x2 - x1 + espessura,
+                y2 - y1 + espessura,
+            )
+            pygame.draw.rect(tela, config.AZUL, faixa)
         for comida in self.comidas:
             pygame.draw.ellipse(tela, config.AMARELO, comida)
         # As pílulas piscam para se destacar

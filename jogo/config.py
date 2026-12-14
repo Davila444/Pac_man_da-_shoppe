@@ -24,27 +24,25 @@ LARANJA = (255, 165, 0)
 TAMANHO_PERSONAGEM = 30
 VELOCIDADE_PACMAN = 5
 CORES_FANTASMAS = [VERMELHO, ROSA, VERDE, LARANJA]
-DISTANCIA_MINIMA_SPAWN = 100
 
 # Tempos em milissegundos
-DURACAO_FUGA = 5000
-TEMPO_RENASCIMENTO = 5000
 
 # Comida, pílulas de poder e pontos
 TAMANHO_COMIDA = 10
 TAMANHO_PILULA = 16
 INTERVALO_PISCA = 250
-PONTOS_COMIDA = 1
-PONTOS_PILULA = 5
-PONTOS_FANTASMA = 10
+PONTOS_COMIDA = 10
+PONTOS_PILULA = 50
+PONTOS_FANTASMA = 200   # dobra a cada fantasma na mesma pílula
 
 # Chance de o fantasma escolher um caminho qualquer em um cruzamento
 CHANCE_ALEATORIA = 0.1
 
 # Regras
 VIDAS = 3
+PONTOS_VIDA_EXTRA = 10000   # ganha uma vida, uma vez por partida
 AVISO_FIM_DA_FUGA = 2000   # os fantasmas piscam nos últimos 2 segundos
-ESPERA_APOS_MORTE = 1500
+ESPERA_APOS_MORTE = 1000
 ARQUIVO_RECORDE = RAIZ / "recorde.txt"
 
 # Visual
@@ -52,3 +50,18 @@ ALTURA_PLACAR = 40
 ESPESSURA_PAREDE = 4
 AZUL_ASSUSTADO = (30, 60, 200)
 AZUL_PUPILA = (20, 20, 160)
+
+# Início de cada vida
+ESPERA_PREPARE = 2000
+INTERVALO_SAIDA = 2000      # os fantasmas saem um de cada vez
+
+# Fantasmas alternam entre ir para os cantos e caçar
+DURACAO_DISPERSAO = 7000
+DURACAO_CACA = 20000
+
+# Fantasma comido: volta como olhos e espera no centro antes de sair
+VELOCIDADE_OLHOS = 8
+ESPERA_NA_CASA = 2000
+
+DURACAO_AVISO_PONTOS = 900
+CIANO = (0, 255, 255)

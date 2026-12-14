@@ -15,11 +15,19 @@ class Fantasma(Personagem):
         super().__init__(labirinto, celula, velocidade)
         self.cor = cor
         self.pacman = pacman
+        self.casa = celula       # onde começa e renasce
+        self.canto = celula      # definido em criar_fantasmas
+        self.hora_de_sair = 0
+        self.dispersando = True
         self.fugindo = False
-        self.invisivel = False
-        self.hora_de_renascer = 0
+        self.voltando = False    # True quando é só um par de olhos
+        self.velocidade_normal = velocidade
 
     def escolher_direcao(self):
+        if self.voltando:  # caminho mais curto até a casa
+            self.direcao = self.labirinto.primeiro_passo(self.celula, self.casa)
+            return
+
         possiveis = [d for d in DIRECOES if self.labirinto.aberta(self.celula, d)]
 
         # Não dá meia-volta, a não ser em beco sem saída
@@ -33,9 +41,15 @@ class Fantasma(Personagem):
         elif random.random() < config.CHANCE_ALEATORIA:
             self.direcao = random.choice(possiveis)
         else:
-            # Fugindo: se afasta do Pac-Man. Senão: vai até o seu ponto de mira.
+            # Fugindo: se afasta do Pac-Man. Dispersando: vai para o canto.
+            # Caçando: vai até o seu ponto de mira.
             escolher = max if self.fugindo else min
-            ponto = self.pacman.rect.center if self.fugindo else self.mirar()
+            if self.fugindo:
+                ponto = self.pacman.rect.center
+            elif self.dispersando:
+                ponto = self.labirinto.centro(self.canto)
+            else:
+                ponto = self.mirar()
             self.direcao = escolher(possiveis, key=lambda d: self._distancia(d, ponto))
 
     def _distancia(self, direcao, ponto):
@@ -53,21 +67,32 @@ class Fantasma(Personagem):
         return (x + dx * passo, y + dy * passo)
 
     def assustar(self):
-        if not self.fugindo and not self.invisivel:
+        if not self.fugindo and not self.voltando:
             self.inverter()
             self.fugindo = True
 
-    def ser_comido(self):
-        self.invisivel = True
-        self.hora_de_renascer = pygame.time.get_ticks() + config.TEMPO_RENASCIMENTO
+    def trocar_modo(self, dispersando):
+        self.dispersando = dispersando
+        if not self.fugindo and not self.voltando:
+            self.inverter()  # a meia-volta avisa que o modo mudou
 
-    def renascer(self, celula):
-        self.posicionar(celula)
-        self.invisivel = False
+    def ser_comido(self):
+        self.voltando = True
         self.fugindo = False
+        self.velocidade = config.VELOCIDADE_OLHOS
+
+    def chegou_em_casa(self):
+        return self.voltando and self.celula == self.casa and self.progresso == 0
+
+    def renascer(self, agora):
+        self.voltando = False
+        self.velocidade = self.velocidade_normal
+        self.direcao = None
+        self.hora_de_sair = agora + config.ESPERA_NA_CASA
 
     def desenhar(self, tela, tempo_de_fuga):
-        if self.invisivel:
+        if self.voltando:
+            self._desenhar_olhos(tela)
             return
         cor = self.cor
         if self.fugindo:
@@ -147,9 +172,16 @@ def criar_fantasmas(labirinto, celulas, velocidade, pacman):
         for celula, cor in zip(celulas, config.CORES_FANTASMAS)
     ]
     vermelho = Perseguidor(*dados[0])
-    return [
+    fantasmas = [
         vermelho,
         Emboscador(*dados[1]),
         Cercador(*dados[2], parceiro=vermelho),
         Timido(*dados[3]),
     ]
+
+    direita, baixo = len(labirinto.mapa[0]) - 2, len(labirinto.mapa) - 2
+    cantos = [(direita, 1), (1, 1), (direita, baixo), (1, baixo)]
+    for ordem, (fantasma, canto) in enumerate(zip(fantasmas, cantos)):
+        fantasma.canto = canto
+        fantasma.hora_de_sair = ordem * config.INTERVALO_SAIDA
+    return fantasmas

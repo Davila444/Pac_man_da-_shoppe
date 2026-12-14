@@ -30,6 +30,7 @@ class Partida:
     def reiniciar(self):
         self.pontos = 0
         self.vidas = config.VIDAS
+        self.ganhou_vida_extra = False
         self.indice_nivel = 0
         self.carregar_nivel()
 
@@ -45,17 +46,31 @@ class Partida:
     def posicionar_personagens(self):
         """Usado no começo do nível e depois de perder uma vida."""
         self.pacman = PacMan(self.labirinto, self.labirinto.inicio)
-        celulas = self.labirinto.sortear_celulas(
-            len(config.CORES_FANTASMAS), self.pacman.rect.center
-        )
+        celulas = self.labirinto.celulas_do_centro(len(config.CORES_FANTASMAS))
         velocidade = NIVEIS[self.indice_nivel]["velocidade_fantasma"]
         self.fantasmas = criar_fantasmas(self.labirinto, celulas, velocidade, self.pacman)
+        self.tempo = 0  # relógio do jogo em ms: só anda enquanto se joga
         self.fim_da_fuga = 0
+        self.dispersando = True
+        self.aguardando_inicio = True
+        self.fantasmas_seguidos = 0
+        self.avisos_de_pontos = []  # (texto, posição, até quando aparece)
+
+    def preparar(self):
+        """Mostra todos nas posições iniciais antes de começar a valer."""
+        self.desenhar()
+        # Mensagem abaixo do meio, para não cobrir os fantasmas nem o Pac-Man
+        telas.aviso(self.tela, self.recursos, "Prepare-se!", altura=0.68)
+        pygame.time.wait(config.ESPERA_PREPARE)
+        pygame.event.clear(pygame.KEYDOWN)
+        self.aguardando_inicio = False
 
     def executar(self):
         telas.tela_inicio(self.tela, self.recursos)
         relogio = pygame.time.Clock()
         while True:
+            if self.aguardando_inicio:
+                self.preparar()
             for evento in pygame.event.get():
                 if evento.type == pygame.QUIT:
                     self.salvar_recorde()
@@ -71,16 +86,12 @@ class Partida:
 
     def pausar(self):
         self.salvar_recorde()  # caso a janela seja fechada durante a pausa
-        inicio = pygame.time.get_ticks()
         telas.pausar(self.tela, self.recursos)
-        # Empurra os cronômetros, para o tempo parado não contar
-        duracao = pygame.time.get_ticks() - inicio
-        self.fim_da_fuga += duracao
-        for fantasma in self.fantasmas:
-            fantasma.hora_de_renascer += duracao
 
     def atualizar(self):
         """Processa um quadro do jogo."""
+        self.tempo += 1000 // config.FPS
+        self.atualizar_modo()
         self.pacman.mover()
         self.comer()
 
@@ -94,44 +105,71 @@ class Partida:
 
         self.desenhar()
 
+    def atualizar_modo(self):
+        ciclo = config.DURACAO_DISPERSAO + config.DURACAO_CACA
+        dispersando = self.tempo % ciclo < config.DURACAO_DISPERSAO
+        if dispersando != self.dispersando:
+            self.dispersando = dispersando
+            for fantasma in self.fantasmas:
+                fantasma.trocar_modo(dispersando)
+
     def comer(self):
         for comida in self.labirinto.comidas[:]:
             if self.pacman.rect.colliderect(comida):
                 self.labirinto.comidas.remove(comida)
-                self.pontos += config.PONTOS_COMIDA
+                self.somar_pontos(config.PONTOS_COMIDA)
                 self.recursos.som_comida.play()
 
         for pilula in self.labirinto.pilulas[:]:
             if self.pacman.rect.colliderect(pilula):
                 self.labirinto.pilulas.remove(pilula)
-                self.pontos += config.PONTOS_PILULA
+                self.somar_pontos(config.PONTOS_PILULA)
                 self.recursos.som_fruta.play()
-                self.fim_da_fuga = pygame.time.get_ticks() + config.DURACAO_FUGA
+                duracao = NIVEIS[self.indice_nivel]["duracao_fuga"]
+                self.fim_da_fuga = self.tempo + duracao
+                self.fantasmas_seguidos = 0
                 for fantasma in self.fantasmas:
                     fantasma.assustar()
 
-        if pygame.time.get_ticks() > self.fim_da_fuga:
+        if self.tempo > self.fim_da_fuga:
             for fantasma in self.fantasmas:
                 fantasma.fugindo = False
 
     def atualizar_fantasmas(self):
         """Move os fantasmas. Retorna True se o Pac-Man foi pego."""
         for fantasma in self.fantasmas:
-            if fantasma.invisivel:
-                if pygame.time.get_ticks() > fantasma.hora_de_renascer:
-                    celula = self.labirinto.sortear_celulas(1, self.pacman.rect.center)[0]
-                    fantasma.renascer(celula)
-                continue  # fantasma comido não se move nem colide
+            if self.tempo >= fantasma.hora_de_sair:
+                fantasma.mover()
 
-            fantasma.mover()
+            encostou = fantasma.rect.colliderect(self.pacman.rect)
 
-            if fantasma.rect.colliderect(self.pacman.rect):
+            if fantasma.voltando:  # olhos não machucam
+                if fantasma.chegou_em_casa() and not encostou:
+                    fantasma.renascer(self.tempo)
+                continue
+
+            if encostou:
                 if not fantasma.fugindo:
                     return True
                 fantasma.ser_comido()
-                self.pontos += config.PONTOS_FANTASMA
+                self.marcar_fantasma(fantasma.rect.center)
                 self.recursos.som_fantasma.play()
         return False
+
+    def somar_pontos(self, pontos):
+        self.pontos += pontos
+        if not self.ganhou_vida_extra and self.pontos >= config.PONTOS_VIDA_EXTRA:
+            self.ganhou_vida_extra = True
+            self.vidas += 1
+            ate = self.tempo + config.DURACAO_AVISO_PONTOS
+            self.avisos_de_pontos.append(("+1 vida", self.pacman.rect.center, ate))
+
+    def marcar_fantasma(self, posicao):
+        pontos = config.PONTOS_FANTASMA * 2 ** min(self.fantasmas_seguidos, 3)
+        self.fantasmas_seguidos += 1
+        self.somar_pontos(pontos)
+        ate = self.tempo + config.DURACAO_AVISO_PONTOS
+        self.avisos_de_pontos.append((str(pontos), posicao, ate))
 
     def perder_vida(self):
         self.vidas -= 1
@@ -141,10 +179,8 @@ class Partida:
             return
 
         # A comida já comida continua comida: só os personagens voltam ao início
-        self.desenhar()
-        telas.aviso(self.tela, self.recursos, "Prepare-se!")
+        self.desenhar()  # mostra por um instante onde o Pac-Man foi pego
         pygame.time.wait(config.ESPERA_APOS_MORTE)
-        pygame.event.clear()
         self.posicionar_personagens()
 
     def concluir_nivel(self):
@@ -169,9 +205,13 @@ class Partida:
         self.tela.fill(config.PRETO)
         self.labirinto.desenhar(self.campo)
         self.pacman.desenhar(self.campo)
-        tempo_de_fuga = self.fim_da_fuga - pygame.time.get_ticks()
+        tempo_de_fuga = self.fim_da_fuga - self.tempo
         for fantasma in self.fantasmas:
             fantasma.desenhar(self.campo, tempo_de_fuga)
+        for texto, posicao, ate in self.avisos_de_pontos:
+            if self.tempo < ate:
+                imagem = self.recursos.fonte.render(texto, True, config.CIANO)
+                self.campo.blit(imagem, imagem.get_rect(center=posicao))
         self.desenhar_placar()
         pygame.display.update()
 
