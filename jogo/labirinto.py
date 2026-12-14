@@ -45,6 +45,8 @@ class Labirinto:
 
                 self.celulas_livres.append((coluna, linha))
 
+        self.contornos = self._criar_contornos()
+
         # O Pac-Man começa na célula livre mais próxima do meio da parte de baixo
         self.inicio = self._livre_mais_proxima(meio)
         cantos = {self._livre_mais_proxima(canto) for canto in cantos}
@@ -58,6 +60,20 @@ class Labirinto:
                 self.pilulas.append(self._centralizado(area, config.TAMANHO_PILULA))
             else:
                 self.comidas.append(self._centralizado(area, config.TAMANHO_COMIDA))
+
+    def _criar_contornos(self):
+        """Uma linha em cada lado de parede que encosta em um corredor."""
+        contornos = []
+        for parede in self.paredes:
+            celula = (parede.x // self.tamanho_celula, parede.y // self.tamanho_celula)
+            lados = {
+                CIMA: (parede.topleft, parede.topright),
+                BAIXO: (parede.bottomleft, parede.bottomright),
+                ESQUERDA: (parede.topleft, parede.bottomleft),
+                DIREITA: (parede.topright, parede.bottomright),
+            }
+            contornos += [pontas for d, pontas in lados.items() if self.aberta(celula, d)]
+        return contornos
 
     def _livre_mais_proxima(self, alvo):
         return min(
@@ -100,8 +116,10 @@ class Labirinto:
         return random.sample(candidatas, quantidade)
 
     def desenhar(self, tela):
-        for parede in self.paredes:
-            pygame.draw.rect(tela, config.AZUL, parede)
+        for inicio, fim in self.contornos:
+            pygame.draw.line(tela, config.AZUL, inicio, fim, config.ESPESSURA_PAREDE)
+            for ponta in (inicio, fim):  # arredonda as quinas
+                pygame.draw.circle(tela, config.AZUL, ponta, config.ESPESSURA_PAREDE // 2)
         for comida in self.comidas:
             pygame.draw.ellipse(tela, config.AMARELO, comida)
         # As pílulas piscam para se destacar

@@ -36,7 +36,10 @@ class Partida:
     def carregar_nivel(self):
         nivel = NIVEIS[self.indice_nivel]
         self.labirinto = Labirinto(nivel["mapa"])
-        self.tela = pygame.display.set_mode((self.labirinto.largura, self.labirinto.altura))
+        largura, altura = self.labirinto.largura, self.labirinto.altura
+        self.tela = pygame.display.set_mode((largura, altura + config.ALTURA_PLACAR))
+        # O campo é a parte da janela abaixo do placar; o labirinto é desenhado nele
+        self.campo = self.tela.subsurface((0, config.ALTURA_PLACAR, largura, altura))
         self.posicionar_personagens()
 
     def posicionar_personagens(self):
@@ -164,15 +167,25 @@ class Partida:
 
     def desenhar(self):
         self.tela.fill(config.PRETO)
-        self.labirinto.desenhar(self.tela)
-        self.pacman.desenhar(self.tela)
+        self.labirinto.desenhar(self.campo)
+        self.pacman.desenhar(self.campo)
         tempo_de_fuga = self.fim_da_fuga - pygame.time.get_ticks()
         for fantasma in self.fantasmas:
-            fantasma.desenhar(self.tela, tempo_de_fuga)
-        placar = (
-            f"Pontos: {self.pontos}   Vidas: {self.vidas}   "
-            f"Recorde: {max(self.pontos, self.recorde)}"
-        )
-        texto = self.recursos.fonte.render(placar, True, config.BRANCO)
-        self.tela.blit(texto, (10, 10))
+            fantasma.desenhar(self.campo, tempo_de_fuga)
+        self.desenhar_placar()
         pygame.display.update()
+
+    def desenhar_placar(self):
+        largura = self.tela.get_width()
+        meio = config.ALTURA_PLACAR // 2
+        fonte = self.recursos.fonte
+
+        pontos = fonte.render(f"Pontos: {self.pontos}", True, config.BRANCO)
+        self.tela.blit(pontos, pontos.get_rect(midleft=(12, meio)))
+
+        melhor = max(self.pontos, self.recorde)
+        texto = fonte.render(f"Recorde: {melhor}", True, config.AMARELO)
+        self.tela.blit(texto, texto.get_rect(center=(largura // 2, meio)))
+
+        for i in range(self.vidas):  # uma bolinha amarela por vida
+            pygame.draw.circle(self.tela, config.AMARELO, (largura - 20 - i * 28, meio), 10)

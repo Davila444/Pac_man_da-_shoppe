@@ -1,3 +1,4 @@
+import math
 import random
 
 import pygame
@@ -74,9 +75,37 @@ class Fantasma(Personagem):
                 tempo_de_fuga < config.AVISO_FIM_DA_FUGA
                 and tempo_de_fuga // config.INTERVALO_PISCA % 2 == 0
             )
-            if not piscando:
-                cor = config.BRANCO
-        pygame.draw.rect(tela, cor, self.rect)
+            cor = config.BRANCO if piscando else config.AZUL_ASSUSTADO
+        self._desenhar_corpo(tela, cor)
+        self._desenhar_olhos(tela)
+
+    def _desenhar_corpo(self, tela, cor):
+        r = self.rect
+        raio = r.width / 2
+        # Cabeça: meio círculo de 180 a 360 graus
+        pontos = [
+            (r.centerx + raio * math.cos(math.radians(a)), r.top + raio + raio * math.sin(math.radians(a)))
+            for a in range(180, 361, 15)
+        ]
+        # Barra ondulada, da direita para a esquerda
+        pontos.append((r.right, r.bottom))
+        for i in range(1, 7):
+            pontos.append((r.right - i * r.width / 6, r.bottom - (5 if i % 2 else 0)))
+        pygame.draw.polygon(tela, cor, pontos)
+
+    def _desenhar_olhos(self, tela):
+        r = self.rect
+        largura = r.width
+        dx, dy = self.direcao or (0, 0)
+        for lado in (-1, 1):
+            x = r.centerx + lado * largura * 0.2
+            y = r.top + largura * 0.4
+            if self.fugindo:  # olhos pequenos de susto
+                pygame.draw.circle(tela, config.ROSA, (x, y), largura * 0.08)
+                continue
+            pygame.draw.circle(tela, config.BRANCO, (x, y), largura * 0.17)
+            pupila = (x + dx * largura * 0.08, y + dy * largura * 0.08)
+            pygame.draw.circle(tela, config.AZUL_PUPILA, pupila, largura * 0.09)
 
 
 class Perseguidor(Fantasma):
